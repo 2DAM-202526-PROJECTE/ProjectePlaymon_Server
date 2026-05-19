@@ -2,10 +2,12 @@ from flask import jsonify, Blueprint, request
 import os
 import re
 import io
+import time
 import requests as http_requests
 from uuid import uuid4
 import cloudinary
 import cloudinary.uploader
+import cloudinary.utils
 from api.Models.Base import SessionLocal
 from api.Models.User import User
 from api.Services.UserService import UserService
@@ -25,7 +27,7 @@ BLOB_BASE_URL = "https://blob.vercel-storage.com"
 
 ALLOWED_VIDEO_EXTENSIONS = {"mp4", "webm", "ogg", "mov", "avi", "mkv", "flv", "wmv"}
 ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "gif"}
-MAX_VIDEO_SIZE = 500 * 1024 * 1024   # 500 MB
+MAX_VIDEO_SIZE = 100 * 1024 * 1024   # 100 MB (límit Cloudinary free tier)
 MAX_THUMB_SIZE  = 10  * 1024 * 1024  # 10 MB
 
 
@@ -160,7 +162,7 @@ def upload_video():
 
         file_bytes = file.read()
         if len(file_bytes) > MAX_VIDEO_SIZE:
-            return jsonify({"error": "Vídeo massa gran (màxim 500 MB)"}), 400
+            return jsonify({"error": "Vídeo massa gran (màxim 100 MB)"}), 400
 
         title       = (request.form.get("title") or "Sense títol").strip()
         description = (request.form.get("description") or "").strip()
@@ -297,6 +299,128 @@ def update_video(video_id):
         return jsonify(_video_with_user(db, video)), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+    finally:
+        db.close()
+
+
+@video_upload_bp.post("/api/videos/upload-signature")
+def video_upload_signature():
+    """
+    Genera una signatura Cloudinary perquè el frontend pugui pujar el vídeo
+    directament sense passar per Flask. Evita límits de body del servidor i
+    timeouts en deploy. La signatura caduca al timestamp + ~1h.
+    """
+    user_id = request.headers.get("X-User-ID")
+    if not user_id:
+        return jsonify({"error": "user_id required"}), 400
+    try:
+        user_id = int(user_id)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid user_id"}), 400
+
+    if not _cloudinary_configured():
+        return jsonify({"error": "CLOUDINARY_URL no configurat"}), 500
+
+    db = SessionLocal()
+    try:
+        user = UserService.get_by_id(db, user_id)
+        if not user:
+            return jsonify({"error": "Usuari no trobat"}), 404
+
+        safe_user = re.sub(r'[^a-zA-Z0-9_-]', '', user.username or f"user{user_id}")
+        public_id = uuid4().hex[:10]
+        folder = f"playmon/{safe_user}"
+        timestamp = int(time.time())
+
+        params_to_sign = {
+            "timestamp": timestamp,
+            "folder": folder,
+            "public_id": public_id,
+            "overwrite": "true",
+        }
+        cfg = cloudinary.config()
+        signature = cloudinary.utils.api_sign_request(params_to_sign, cfg.api_secret)
+
+        return jsonify({
+            "signature":  signature,
+            "timestamp":  timestamp,
+            "api_key":    cfg.api_key,
+            "cloud_name": cfg.cloud_name,
+            "folder":     folder,
+            "public_id":  public_id,
+            "max_size":   MAX_VIDEO_SIZE,
+        }), 200
+    except Exception as e:
+        return jsonify({"error": f"Error generant signatura: {str(e)}"}), 500
+    finally:
+        db.close()
+
+
+@video_upload_bp.post("/api/videos/register")
+def register_uploaded_video():
+    """
+    Després que el frontend hagi pujat el vídeo directament a Cloudinary,
+    aquest endpoint crea el registre a la BD i, opcionalment, accepta la
+    miniatura via multipart (s'enviarà a Vercel Blob o també a Cloudinary).
+    """
+    user_id = request.headers.get("X-User-ID") or request.form.get("user_id")
+    if not user_id:
+        return jsonify({"error": "user_id required"}), 400
+    try:
+        user_id = int(user_id)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid user_id"}), 400
+
+    db = SessionLocal()
+    try:
+        user = UserService.get_by_id(db, user_id)
+        if not user:
+            return jsonify({"error": "Usuari no trobat"}), 404
+
+        video_url = (request.form.get("video_url") or "").strip()
+        if not video_url or "res.cloudinary.com" not in video_url:
+            return jsonify({"error": "video_url de Cloudinary requerida"}), 400
+
+        title       = (request.form.get("title") or "Sense títol").strip()
+        description = (request.form.get("description") or "").strip()
+        categoria   = (request.form.get("categoria") or "").strip() or None
+        is_public   = request.form.get("is_public", "true").lower() in ("true", "1", "yes")
+        try:
+            file_size = int(request.form.get("file_size") or 0)
+        except (ValueError, TypeError):
+            file_size = 0
+
+        if file_size > MAX_VIDEO_SIZE:
+            return jsonify({"error": "Vídeo massa gran (màxim 100 MB)"}), 400
+
+        safe_user = re.sub(r'[^a-zA-Z0-9_-]', '', user.username or f"user{user_id}")
+        uid = uuid4().hex[:10]
+
+        thumbnail_url = (request.form.get("thumbnail_url") or "").strip() or None
+        if not thumbnail_url:
+            thumb_file = request.files.get("thumbnail")
+            if thumb_file and thumb_file.filename and allowed_image(thumb_file.filename):
+                thumb_bytes = thumb_file.read()
+                if len(thumb_bytes) > MAX_THUMB_SIZE:
+                    return jsonify({"error": "Miniatura massa gran (màxim 10 MB)"}), 400
+                t_ext = thumb_file.filename.rsplit(".", 1)[1].lower()
+                thumb_path = f"miniatures/{safe_user}/{uid}_thumb.{t_ext}"
+                thumbnail_url, _ = upload_to_blob(thumb_bytes, thumb_path)
+
+        video = VideoService.create(db, {
+            "user_id":       user_id,
+            "title":         title,
+            "description":   description,
+            "video_url":     video_url,
+            "thumbnail_url": thumbnail_url,
+            "file_size":     file_size,
+            "is_public":     is_public,
+            "categoria":     categoria,
+        })
+
+        return jsonify(_video_with_user(db, video)), 201
+    except Exception as e:
+        return jsonify({"error": f"Error registrant vídeo: {str(e)}"}), 500
     finally:
         db.close()
 
