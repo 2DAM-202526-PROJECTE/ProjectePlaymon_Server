@@ -16,6 +16,7 @@ from api.Controllers.User.UserAvatar import user_avatar_bp
 from api.Controllers.UserSecurity.UserSecurityController import user_security_bp
 from api.Controllers.Video.VideoUpload import video_upload_bp
 from api.Controllers.Video.OriginalsActivity import originals_activity_bp
+from api.Controllers.Video.SubtitleController import subtitle_bp
 from api.Controllers.Notifications.NotificationsController import notifications_bp
 from api.Controllers.Global.TableCount import table_count_bp
 from api.Payment.stripe import stripe_payment_bp
@@ -57,6 +58,7 @@ from api.Models.PlaymonSeguirViendo import PlaymonSeguirViendo
 from api.Models.LikePlaymonOriginals import LikePlaymonOriginals
 from api.Models.VisitesOriginals import VisitesOriginals
 from api.Models.VisitesOriginalsGenerals import VisitesOriginalsGenerals
+from api.Models.Subtitle import Subtitle
 
 # Crear taules si no existeixen
 Base.metadata.create_all(bind=engine)
@@ -73,6 +75,7 @@ app.register_blueprint(user_avatar_bp)
 app.register_blueprint(user_security_bp)
 app.register_blueprint(video_upload_bp)
 app.register_blueprint(originals_activity_bp)
+app.register_blueprint(subtitle_bp)
 app.register_blueprint(notifications_bp)
 app.register_blueprint(table_count_bp)
 app.register_blueprint(stripe_payment_bp, url_prefix='/api')

@@ -12,6 +12,7 @@ from api.Models.Base import SessionLocal
 from api.Models.User import User
 from api.Services.UserService import UserService
 from api.Services.VideoService import VideoService
+from api.Controllers.Video.SubtitleController import process_subtitle_upload
 
 def _cloudinary_configured():
     url = os.getenv("CLOUDINARY_URL", "")
@@ -417,6 +418,14 @@ def register_uploaded_video():
             "is_public":     is_public,
             "categoria":     categoria,
         })
+
+        sub_file = request.files.get("subtitle")
+        if sub_file and sub_file.filename:
+            sub_lang = (request.form.get("subtitle_lang") or "ca").strip().lower()
+            try:
+                process_subtitle_upload(db, video.id, sub_file, sub_lang)
+            except Exception:
+                pass
 
         return jsonify(_video_with_user(db, video)), 201
     except Exception as e:
