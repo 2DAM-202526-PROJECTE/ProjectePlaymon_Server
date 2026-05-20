@@ -419,15 +419,22 @@ def register_uploaded_video():
             "categoria":     categoria,
         })
 
+        subtitle_info = None
+        subtitle_error = None
         sub_file = request.files.get("subtitle")
         if sub_file and sub_file.filename:
             sub_lang = (request.form.get("subtitle_lang") or "ca").strip().lower()
             try:
-                process_subtitle_upload(db, video.id, sub_file, sub_lang)
-            except Exception:
-                pass
+                subtitle_info, subtitle_error = process_subtitle_upload(db, video.id, sub_file, sub_lang)
+            except Exception as e:
+                subtitle_error = str(e)
+            if subtitle_error:
+                print(f"[register_uploaded_video] subtitle upload failed for video {video.id}: {subtitle_error}", flush=True)
 
-        return jsonify(_video_with_user(db, video)), 201
+        payload = _video_with_user(db, video)
+        payload["subtitle"] = subtitle_info
+        payload["subtitle_error"] = subtitle_error
+        return jsonify(payload), 201
     except Exception as e:
         return jsonify({"error": f"Error registrant vídeo: {str(e)}"}), 500
     finally:
