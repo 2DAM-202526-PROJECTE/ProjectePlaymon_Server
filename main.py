@@ -14,6 +14,7 @@ from api.Controllers.User.UserDelete import user_delete_bp
 from api.Controllers.User.UserLogin import user_login_bp
 from api.Controllers.User.UserAvatar import user_avatar_bp
 from api.Controllers.UserSecurity.UserSecurityController import user_security_bp
+from api.Controllers.UserSecurity.PasswordResetController import password_reset_bp
 from api.Controllers.Video.VideoUpload import video_upload_bp
 from api.Controllers.Video.OriginalsActivity import originals_activity_bp
 from api.Controllers.Video.SubtitleController import subtitle_bp
@@ -59,6 +60,7 @@ from api.Models.LikePlaymonOriginals import LikePlaymonOriginals
 from api.Models.VisitesOriginals import VisitesOriginals
 from api.Models.VisitesOriginalsGenerals import VisitesOriginalsGenerals
 from api.Models.Subtitle import Subtitle
+from api.Models.PasswordReset import PasswordReset
 
 # Crear taules si no existeixen
 Base.metadata.create_all(bind=engine)
@@ -73,6 +75,7 @@ app.register_blueprint(user_delete_bp)
 app.register_blueprint(user_login_bp)
 app.register_blueprint(user_avatar_bp)
 app.register_blueprint(user_security_bp)
+app.register_blueprint(password_reset_bp)
 app.register_blueprint(video_upload_bp)
 app.register_blueprint(originals_activity_bp)
 app.register_blueprint(subtitle_bp)

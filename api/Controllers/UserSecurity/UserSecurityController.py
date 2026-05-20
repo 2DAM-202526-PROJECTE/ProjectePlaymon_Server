@@ -222,6 +222,42 @@ def update_security():
         db.close()
 
 
+# ── POST /api/users/me/password/verify ────────────────────────────────────────
+@user_security_bp.post("/api/users/me/password/verify")
+@require_auth()
+def verify_password():
+    """Verifica que la contrasenya actual és correcta sense modificar res.
+    Útil per al wizard de canvi de contrasenya (pas 1)."""
+    uid = request.user_id
+    data = request.get_json(silent=True) or {}
+    current_password = (data.get("current_password") or "").strip()
+
+    if not current_password:
+        return jsonify({"error": "Falta 'current_password'"}), 400
+
+    db = SessionLocal()
+    try:
+        row = db.execute(text(
+            "SELECT password_hash FROM users WHERE id = :uid"
+        ), {"uid": uid}).fetchone()
+
+        if not row:
+            return jsonify({"error": "Usuari no trobat"}), 404
+
+        password_ok = (
+            check_password_hash(row.password_hash, current_password)
+            or row.password_hash == current_password
+        )
+        if not password_ok:
+            return jsonify({"error": "Contrasenya actual incorrecta"}), 400
+
+        return jsonify({"ok": True}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    finally:
+        db.close()
+
+
 # ── POST /api/users/me/password ───────────────────────────────────────────────
 @user_security_bp.post("/api/users/me/password")
 @require_auth()
@@ -253,7 +289,7 @@ def change_password():
             or row.password_hash == current_password
         )
         if not password_ok:
-            return jsonify({"error": "Contrasenya actual incorrecta"}), 401
+            return jsonify({"error": "Contrasenya actual incorrecta"}), 400
 
         new_hash = generate_password_hash(new_password)
         now = datetime.now(timezone.utc)
