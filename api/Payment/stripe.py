@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 import stripe
 import os
+from api.Services.AuthMiddleware import require_auth
 
 stripe_payment_bp = Blueprint('stripe_payment', __name__)
 
@@ -8,6 +9,7 @@ stripe_payment_bp = Blueprint('stripe_payment', __name__)
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
 @stripe_payment_bp.route('/payment', methods=['POST'])
+@require_auth()
 def create_payment_intent():
     try:
         data = request.json

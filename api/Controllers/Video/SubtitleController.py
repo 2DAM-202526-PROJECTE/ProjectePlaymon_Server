@@ -7,6 +7,8 @@ import cloudinary.uploader
 from api.Models.Base import SessionLocal
 from api.Services.SubtitleService import SubtitleService, LANG_LABELS
 from api.Services.VideoService import VideoService
+from api.Services.AuthMiddleware import require_auth, es_propietari_o_admin
+from api.Models.Subtitle import Subtitle
 
 
 def _cloudinary_configured():
@@ -109,12 +111,15 @@ def list_subtitles(video_id):
 
 
 @subtitle_bp.post("/api/videos/<int:video_id>/subtitles")
+@require_auth()
 def upload_subtitle(video_id):
     db = SessionLocal()
     try:
         video = VideoService.get_by_id(db, video_id)
         if not video:
             return jsonify({"error": "Vídeo no trobat"}), 404
+        if not es_propietari_o_admin(video.user_id):
+            return jsonify({"error": "Accés denegat"}), 403
 
         f = request.files.get("file") or request.files.get("subtitle")
         lang = (request.form.get("lang") or "ca").strip().lower()
@@ -132,12 +137,18 @@ def upload_subtitle(video_id):
 
 
 @subtitle_bp.delete("/api/subtitles/<int:subtitle_id>")
+@require_auth()
 def delete_subtitle(subtitle_id):
     db = SessionLocal()
     try:
-        ok = SubtitleService.delete(db, subtitle_id)
-        if not ok:
+        sub = db.query(Subtitle).filter(Subtitle.id == subtitle_id).first()
+        if not sub:
             return jsonify({"error": "Subtítol no trobat"}), 404
+        video = VideoService.get_by_id(db, sub.video_id)
+        if not es_propietari_o_admin(video.user_id if video else None):
+            return jsonify({"error": "Accés denegat"}), 403
+
+        SubtitleService.delete(db, subtitle_id)
         return jsonify({"message": "Subtítol eliminat"}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500

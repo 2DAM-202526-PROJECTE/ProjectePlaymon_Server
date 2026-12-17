@@ -1,10 +1,12 @@
 from flask import jsonify, Blueprint
 from api.Models.Base import SessionLocal
 from api.Services.SerieService import SerieService
+from api.Services.AuthMiddleware import require_auth
 
 serie_delete_bp = Blueprint("serie_delete", __name__)
 
 @serie_delete_bp.delete("/api/series/<int:serie_id>")
+@require_auth(require_admin=True)
 def delete_serie(serie_id):
     db = SessionLocal()
     try:

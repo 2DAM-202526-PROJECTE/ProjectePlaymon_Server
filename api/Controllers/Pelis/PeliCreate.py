@@ -1,11 +1,13 @@
 from flask import jsonify, Blueprint, request
 from api.Models.Base import SessionLocal
 from api.Services.PeliService import PeliService
+from api.Services.AuthMiddleware import require_auth
 import sqlalchemy.exc
 
 peli_create_bp = Blueprint("peli_create", __name__)
 
 @peli_create_bp.post("/api/pelis")
+@require_auth(require_admin=True)
 def create_peli():
     data = request.get_json(silent=True) or {}
     

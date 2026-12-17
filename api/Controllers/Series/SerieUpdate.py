@@ -1,11 +1,13 @@
 from flask import jsonify, Blueprint, request
 from api.Models.Base import SessionLocal
 from api.Services.SerieService import SerieService
+from api.Services.AuthMiddleware import require_auth
 from datetime import datetime
 
 serie_update_bp = Blueprint("serie_update", __name__)
 
 @serie_update_bp.put("/api/series/<int:serie_id>")
+@require_auth(require_admin=True)
 def update_serie(serie_id):
     data = request.get_json(silent=True) or {}
     
