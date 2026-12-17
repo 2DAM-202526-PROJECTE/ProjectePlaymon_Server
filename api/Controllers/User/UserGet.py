@@ -1,16 +1,12 @@
 from flask import jsonify, Blueprint, request
-import jwt
-import os
 from api.Models.Base import SessionLocal
 from api.Services.UserService import UserService
+from api.Services.AuthMiddleware import require_auth, es_propietari_o_admin
 
 user_get_bp = Blueprint("user_get", __name__)
 
-# JWT Secret - must match the one in UserLogin.py
-JWT_SECRET = os.getenv("JWT_SECRET", "your-secret-key-change-in-production")
-JWT_ALGORITHM = "HS256"
-
 @user_get_bp.get("/api/users")
+@require_auth(require_admin=True)
 def get_users():
     db = SessionLocal()
     try:
@@ -20,7 +16,11 @@ def get_users():
         db.close()
 
 @user_get_bp.get("/api/users/<int:user_id>")
+@require_auth()
 def get_user(user_id):
+    if not es_propietari_o_admin(user_id):
+        return jsonify({"error": "Accés denegat"}), 403
+
     db = SessionLocal()
     try:
         user = UserService.get_by_id(db, user_id)
@@ -31,31 +31,11 @@ def get_user(user_id):
         db.close()
 
 @user_get_bp.get("/api/users/me")
+@require_auth()
 def get_current_user():
+    db = SessionLocal()
     try:
-        auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
-            return jsonify({"error": "Token no proporcionat"}), 401
-        
-        token = auth_header[7:]
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-        user_id = payload.get("id")
-        
-        if not user_id:
-            return jsonify({"error": "Token inválid"}), 401
-        
-        db = SessionLocal()
-        try:
-            user = UserService.get_by_id(db, user_id)
-            if not user:
-                return jsonify({"error": "Usuari no trobat"}), 404
-            return jsonify(user.to_dict()), 200
-        finally:
-            db.close()
-    
-    except jwt.ExpiredSignatureError:
-        return jsonify({"error": "Token expirat"}), 401
-    except jwt.InvalidTokenError:
-        return jsonify({"error": "Token inválid"}), 401
-    except Exception as e:
-        return jsonify({"error": "Error obtenint usuari actual", "detail": str(e)}), 500
+        user = UserService.get_by_id(db, request.user_id)
+        return jsonify(user.to_dict()), 200
+    finally:
+        db.close()

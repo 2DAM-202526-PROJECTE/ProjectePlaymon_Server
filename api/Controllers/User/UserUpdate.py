@@ -3,6 +3,7 @@ from werkzeug.security import generate_password_hash
 from datetime import datetime, timezone, timedelta
 from api.Models.Base import SessionLocal
 from api.Services.UserService import UserService
+from api.Services.AuthMiddleware import require_auth, es_propietari_o_admin
 from sqlalchemy import text
 import sqlalchemy.exc
 
@@ -10,10 +11,20 @@ user_update_bp = Blueprint("user_update", __name__)
 
 PAID_PLANS = ('super', 'ultra')
 
+# Camps que només pot canviar un admin. La contrasenya pròpia es canvia a
+# /api/users/me/password, que demana l'actual.
+CAMPS_ADMIN = ('role', 'is_active', 'password')
+
 
 @user_update_bp.put("/api/users/<int:user_id>")
+@require_auth()
 def update_user(user_id):
+    if not es_propietari_o_admin(user_id):
+        return jsonify({"error": "Accés denegat"}), 403
+
     data = request.get_json(silent=True) or {}
+    if request.user_role != "admin" and any(k in data for k in CAMPS_ADMIN):
+        return jsonify({"error": "Accés denegat"}), 403
     if not data:
         return jsonify({"message": "Cap camp per actualitzar"}), 200
 

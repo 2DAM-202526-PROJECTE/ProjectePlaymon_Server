@@ -1,11 +1,13 @@
 from flask import jsonify, Blueprint, request
 from api.Models.Base import SessionLocal
 from api.Services.SerieService import SerieService
+from api.Services.AuthMiddleware import require_auth
 import sqlalchemy.exc
 
 serie_create_bp = Blueprint("serie_create", __name__)
 
 @serie_create_bp.post("/api/series")
+@require_auth(require_admin=True)
 def create_serie():
     data = request.get_json(silent=True) or {}
     

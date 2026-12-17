@@ -1,10 +1,12 @@
 from flask import Blueprint, jsonify
 from api.Models.Base import engine
+from api.Services.AuthMiddleware import require_auth
 from sqlalchemy import text
 
 table_count_bp = Blueprint("table_count", __name__)
 
 @table_count_bp.get("/api/stats/<string:table_name>/count")
+@require_auth(require_admin=True)
 def get_table_count(table_name):
     # Dynamic table name check for security
     allowed_tables = ["users", "videos", "pelicules"]

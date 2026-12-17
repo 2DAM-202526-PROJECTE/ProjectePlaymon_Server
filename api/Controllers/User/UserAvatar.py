@@ -6,6 +6,7 @@ from uuid import uuid4
 from urllib.parse import urlparse
 from api.Models.Base import SessionLocal
 from api.Services.UserService import UserService
+from api.Services.AuthMiddleware import require_auth, es_propietari_o_admin
 
 user_avatar_bp = Blueprint("user_avatar", __name__)
 
@@ -40,10 +41,14 @@ def delete_blob_by_url(blob_url):
 
 
 @user_avatar_bp.post("/api/users/<int:user_id>/avatar")
+@require_auth()
 def upload_avatar(user_id):
     """
     Upload avatar image to Vercel Blob and save URL to user record using SQLAlchemy.
     """
+    if not es_propietari_o_admin(user_id):
+        return jsonify({"error": "Accés denegat"}), 403
+
     db = SessionLocal()
     try:
         user = UserService.get_by_id(db, user_id)
@@ -120,10 +125,14 @@ def upload_avatar(user_id):
 
 
 @user_avatar_bp.delete("/api/users/<int:user_id>/avatar")
+@require_auth()
 def delete_avatar(user_id):
     """
     Remove user avatar URL from DB using SQLAlchemy.
     """
+    if not es_propietari_o_admin(user_id):
+        return jsonify({"error": "Accés denegat"}), 403
+
     db = SessionLocal()
     try:
         user = UserService.get_by_id(db, user_id)

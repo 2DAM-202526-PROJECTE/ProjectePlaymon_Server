@@ -1,11 +1,13 @@
 from flask import jsonify, Blueprint, request
 from api.Models.Base import SessionLocal
 from api.Services.PeliService import PeliService
+from api.Services.AuthMiddleware import require_auth
 from datetime import datetime
 
 peli_update_bp = Blueprint("peli_update", __name__)
 
 @peli_update_bp.put("/api/pelis/<int:peli_id>")
+@require_auth(require_admin=True)
 def update_peli(peli_id):
     data = request.get_json(silent=True) or {}
     

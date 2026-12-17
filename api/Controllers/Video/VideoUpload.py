@@ -12,6 +12,7 @@ from api.Models.Base import SessionLocal
 from api.Models.User import User
 from api.Services.UserService import UserService
 from api.Services.VideoService import VideoService
+from api.Services.AuthMiddleware import require_auth, es_propietari_o_admin, pot_veure_privat
 from api.Controllers.Video.SubtitleController import process_subtitle_upload
 
 def _cloudinary_configured():
@@ -138,14 +139,9 @@ def _video_with_user(db, video):
 
 
 @video_upload_bp.post("/api/videos/upload")
+@require_auth()
 def upload_video():
-    user_id = request.headers.get("X-User-ID") or request.form.get("user_id")
-    if not user_id:
-        return jsonify({"error": "user_id required"}), 400
-    try:
-        user_id = int(user_id)
-    except (ValueError, TypeError):
-        return jsonify({"error": "Invalid user_id"}), 400
+    user_id = request.user_id  # el de la sessió, no el que digui la petició
 
     db = SessionLocal()
     try:
@@ -233,7 +229,7 @@ def get_video(video_id):
     db = SessionLocal()
     try:
         video = VideoService.get_by_id(db, video_id)
-        if not video:
+        if not video or (not video.is_public and not pot_veure_privat(db, video.user_id)):
             return jsonify({"error": "Vídeo no trobat"}), 404
         return jsonify(_video_with_user(db, video)), 200
     except Exception as e:
@@ -243,12 +239,15 @@ def get_video(video_id):
 
 
 @video_upload_bp.post("/api/videos/<int:video_id>/update")
+@require_auth()
 def update_video(video_id):
     db = SessionLocal()
     try:
         video = VideoService.get_by_id(db, video_id)
         if not video:
             return jsonify({"error": "Vídeo no trobat"}), 404
+        if not es_propietari_o_admin(video.user_id):
+            return jsonify({"error": "Accés denegat"}), 403
             
         user = db.query(User).filter(User.id == video.user_id).first()
 
@@ -305,19 +304,14 @@ def update_video(video_id):
 
 
 @video_upload_bp.post("/api/videos/upload-signature")
+@require_auth()
 def video_upload_signature():
     """
     Genera una signatura Cloudinary perquè el frontend pugui pujar el vídeo
     directament sense passar per Flask. Evita límits de body del servidor i
     timeouts en deploy. La signatura caduca al timestamp + ~1h.
     """
-    user_id = request.headers.get("X-User-ID")
-    if not user_id:
-        return jsonify({"error": "user_id required"}), 400
-    try:
-        user_id = int(user_id)
-    except (ValueError, TypeError):
-        return jsonify({"error": "Invalid user_id"}), 400
+    user_id = request.user_id  # el de la sessió, no el que digui la petició
 
     if not _cloudinary_configured():
         return jsonify({"error": "CLOUDINARY_URL no configurat"}), 500
@@ -358,19 +352,14 @@ def video_upload_signature():
 
 
 @video_upload_bp.post("/api/videos/register")
+@require_auth()
 def register_uploaded_video():
     """
     Després que el frontend hagi pujat el vídeo directament a Cloudinary,
     aquest endpoint crea el registre a la BD i, opcionalment, accepta la
     miniatura via multipart (s'enviarà a Vercel Blob o també a Cloudinary).
     """
-    user_id = request.headers.get("X-User-ID") or request.form.get("user_id")
-    if not user_id:
-        return jsonify({"error": "user_id required"}), 400
-    try:
-        user_id = int(user_id)
-    except (ValueError, TypeError):
-        return jsonify({"error": "Invalid user_id"}), 400
+    user_id = request.user_id  # el de la sessió, no el que digui la petició
 
     db = SessionLocal()
     try:
@@ -442,12 +431,15 @@ def register_uploaded_video():
 
 
 @video_upload_bp.delete("/api/videos/<int:video_id>")
+@require_auth()
 def delete_video(video_id):
     db = SessionLocal()
     try:
         video = VideoService.get_by_id(db, video_id)
         if not video:
             return jsonify({"error": "Vídeo no trobat"}), 404
+        if not es_propietari_o_admin(video.user_id):
+            return jsonify({"error": "Accés denegat"}), 403
 
         video_url = video.video_url
         thumbnail_url = video.thumbnail_url
